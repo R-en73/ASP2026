@@ -112,14 +112,6 @@ export const AppLayout: React.FC = () => {
                 </Link>
               )}
 
-              {/* Reservation Pill Button (来場予約) */}
-              <Link
-                to="/schedule"
-                className="bg-gradient-to-r from-[#29b6f6] to-[#ab47bc] hover:opacity-90 active:scale-95 text-white text-[11px] sm:text-xs font-bold px-3 py-1.5 sm:px-6 sm:py-2.5 rounded-full shadow-[0_4px_14px_rgba(41,182,246,0.35)] hover:shadow-[0_6px_18px_rgba(41,182,246,0.45)] transition-all flex items-center justify-center whitespace-nowrap min-h-[32px] sm:min-h-[40px]"
-              >
-                来場予約
-              </Link>
-              
               {/* Hamburger Menu Button with Solid Visible Background */}
               <button 
                 type="button"
