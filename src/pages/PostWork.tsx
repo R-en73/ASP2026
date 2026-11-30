@@ -38,6 +38,8 @@ function LinkSlot({ kind, value, onChange, onRemove, canRemove }: {
 }) {
   const [editing, setEditing] = useState<boolean>(() => !isSetUrl(value));
   const [error, setError] = useState('');
+  // 「変更」開始時点の元URLを退避（やっぱりやめたい時に復元する）
+  const [cancelledValue, setCancelledValue] = useState<string>(value);
 
   const commit = () => {
     const v = value.trim();
@@ -54,9 +56,15 @@ function LinkSlot({ kind, value, onChange, onRemove, canRemove }: {
   };
 
   const startEdit = () => {
-    onChange(''); // 変更時はまたURLを入れ直す
+    setCancelledValue(value); // やっぱりやめた時に戻す元URLを退避
     setError('');
     setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    onChange(cancelledValue); // 元のURLに復元してセット済みに戻す
+    setError('');
+    setEditing(false);
   };
 
   if (!editing && isSetUrl(value)) {
@@ -124,11 +132,18 @@ function LinkSlot({ kind, value, onChange, onRemove, canRemove }: {
       ) : value.trim() !== '' ? (
         <p className="text-[11px] text-slate-400 mt-1.5">URLを最後まで入力し、Enter または欄外をクリックするとセットされます。</p>
       ) : null}
-      {canRemove && (
-        <button type="button" onClick={onRemove} className="mt-1.5 text-xs font-bold text-slate-400 hover:text-red-500 flex items-center gap-1">
-          <X className="w-3.5 h-3.5" /> この欄を削除
-        </button>
-      )}
+      <div className="mt-1.5 flex items-center gap-4">
+        {isSetUrl(cancelledValue) && (
+          <button type="button" onClick={cancelEdit} className="text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center gap-1">
+            <X className="w-3.5 h-3.5" /> 変更をやめる
+          </button>
+        )}
+        {canRemove && (
+          <button type="button" onClick={onRemove} className="text-xs font-bold text-slate-400 hover:text-red-500 flex items-center gap-1">
+            <Trash2 className="w-3.5 h-3.5" /> この欄を削除
+          </button>
+        )}
+      </div>
     </div>
   );
 }
