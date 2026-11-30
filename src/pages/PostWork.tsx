@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   UploadCloud, CheckCircle2, ChevronRight, ChevronLeft, Link as LinkIcon, 
-  FileText, Video, Image as ImageIcon, X, Trash2, ExternalLink, Sparkles, ShieldAlert, Loader2, AlertTriangle 
+  FileText, Video, Image as ImageIcon, X, Trash2, Edit2, ExternalLink, Sparkles, ShieldAlert, Loader2, AlertTriangle 
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
@@ -9,6 +9,129 @@ import { useAuth } from '../contexts/AuthContext';
 import { saveBooth, getBoothById, getBoothByUserId, getUserOwnedBooth, deleteBooth, updateUser } from '../lib/db';
 import { uploadPdf, tryUploadToStorage, MAX_PDF_SIZE_BYTES, MAX_PDF_SIZE_MB } from '../lib/upload';
 import toast from 'react-hot-toast';
+
+/** URLがhttp/httpsとして正しい完全な形式かを判定する */
+function isSetUrl(v: string): boolean {
+  if (!v || v.trim() === '') return false;
+  const trimmed = v.trim().replace(/\s+/g, '');
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const u = new URL(trimmed);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * YouTubeリンク / 外部リンク の入力スロット。
+ * - URLを最後まで入力し、Enter / blur で「セット済み」表示になる
+ * - URLが不正ならエラーを表示してやり直しを促す
+ * - 「変更」は既存URLをクリアして再入力
+ */
+function LinkSlot({ kind, value, onChange, onRemove, canRemove }: {
+  kind: 'youtube' | 'external';
+  value: string;
+  onChange: (v: string) => void;
+  onRemove: () => void;
+  canRemove: boolean;
+}) {
+  const [editing, setEditing] = useState<boolean>(() => !isSetUrl(value));
+  const [error, setError] = useState('');
+
+  const commit = () => {
+    const v = value.trim();
+    if (v === '') {
+      setError('URLを入力してください。');
+      return;
+    }
+    if (!isSetUrl(v)) {
+      setError('URLの形式が正しくありません。https:// から入力し直してください。');
+      return;
+    }
+    setError('');
+    setEditing(false);
+  };
+
+  const startEdit = () => {
+    onChange(''); // 変更時はまたURLを入れ直す
+    setError('');
+    setEditing(true);
+  };
+
+  if (!editing && isSetUrl(value)) {
+    const shown = value.replace(/^https?:\/\//i, '');
+    return (
+      <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 min-h-[48px]">
+        <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0">
+          {kind === 'youtube' ? (
+            <Video className="w-5 h-5 text-red-500" />
+          ) : (
+            <LinkIcon className="w-5 h-5 text-green-600" />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5" /> URLがセットされました
+          </div>
+          <div className="text-xs text-slate-600 truncate">{kind === 'youtube' ? 'YouTube動画' : '外部リンク'} · {shown}</div>
+        </div>
+        <button
+          type="button"
+          onClick={startEdit}
+          className="flex items-center gap-1 text-xs font-bold text-cyan-700 hover:text-cyan-900 bg-white border border-cyan-200 px-3 py-1.5 rounded-lg shrink-0"
+        >
+          <Edit2 className="w-3.5 h-3.5" /> 変更
+        </button>
+        {canRemove && (
+          <button type="button" onClick={onRemove} className="p-2 text-slate-400 hover:text-red-500 shrink-0" aria-label="このリンクを削除">
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="relative">
+        <input
+          type="url"
+          value={value}
+          onChange={(e) => { onChange(e.target.value); if (error) setError(''); }}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
+          placeholder={kind === 'youtube'
+            ? 'https://youtube.com/... (YouTube動画のURL)'
+            : 'https://... (ポートフォリオやGitHubなどのURL)'}
+          className={clsx(
+            "w-full min-h-[48px] text-base bg-slate-50 border rounded-xl px-4 sm:px-5 py-3.5 pr-10 focus:outline-none focus:ring-2 transition-colors",
+            error
+              ? "border-red-300 focus:ring-red-500/20 focus:border-red-400"
+              : "border-slate-200 focus:ring-cyan-500/20 focus:border-cyan-500"
+          )}
+        />
+        {value.trim() !== '' && !error && (
+          <button type="button" onClick={() => onChange('')} className="absolute top-1/2 -translate-y-1/2 right-3 text-slate-400 hover:text-slate-600" aria-label="入力をクリア">
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+      {error ? (
+        <p className="text-xs text-red-500 font-medium mt-1.5 flex items-center gap-1">
+          <AlertTriangle className="w-3.5 h-3.5" /> {error} 右上の×で消してやり直してください。
+        </p>
+      ) : value.trim() !== '' ? (
+        <p className="text-[11px] text-slate-400 mt-1.5">URLを最後まで入力し、Enter または欄外をクリックするとセットされます。</p>
+      ) : null}
+      {canRemove && (
+        <button type="button" onClick={onRemove} className="mt-1.5 text-xs font-bold text-slate-400 hover:text-red-500 flex items-center gap-1">
+          <X className="w-3.5 h-3.5" /> この欄を削除
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function PostWork() {
   const { user, updateUserSession } = useAuth();
@@ -778,25 +901,7 @@ export default function PostWork() {
                       <div className="text-right text-xs text-slate-400 font-medium mt-2">{formData.description.length}/1000</div>
                     </div>
 
-                    <div>
-                      <label className="flex items-center gap-3 mb-3">
-                        <div className="w-8 h-8 rounded-lg bg-yellow-50 flex items-center justify-center text-yellow-500">
-                          <FileText className="w-4 h-4" />
-                        </div>
-                        <span className="text-lg font-bold text-slate-800">展示形式</span>
-                      </label>
-                      <select 
-                        value={formData.tags}
-                        onChange={e => setFormData({...formData, tags: e.target.value})}
-                        className="w-full min-h-[48px] text-base bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-4 sm:px-5 py-3.5 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 transition-colors"
-                      >
-                        <option value="展示">展示</option>
-                        <option value="体験">体験</option>
-                        <option value="映像">映像</option>
-                        <option value="インスタレーション">インスタレーション</option>
-                        <option value="その他">その他</option>
-                      </select>
-                    </div>
+                    
                   </>
                 )}
 
@@ -991,20 +1096,14 @@ export default function PostWork() {
                       
                       <div className="space-y-4">
                         {formData.youtubes.map((yt, index) => (
-                          <div key={index} className="relative">
-                            {formData.youtubes.length > 1 && (
-                              <button type="button" onClick={() => removeArrayItem('youtubes', index)} className="absolute top-1/2 -translate-y-1/2 right-3 text-slate-400 hover:text-red-500 z-10">
-                                <X className="w-5 h-5" />
-                              </button>
-                            )}
-                            <input 
-                              type="url"
-                              value={yt}
-                              onChange={e => handleArrayChange('youtubes', index, e.target.value)}
-                              placeholder="https://youtube.com/... (YouTube動画のURL)" 
-                              className="w-full min-h-[48px] text-base bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-4 sm:px-5 py-3.5 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 pr-10"
-                            />
-                          </div>
+                          <LinkSlot
+                            key={index}
+                            kind="youtube"
+                            value={yt}
+                            canRemove={formData.youtubes.length > 1}
+                            onChange={(v) => handleArrayChange('youtubes', index, v)}
+                            onRemove={() => removeArrayItem('youtubes', index)}
+                          />
                         ))}
                       </div>
                     </div>
@@ -1024,20 +1123,14 @@ export default function PostWork() {
                       
                       <div className="space-y-4">
                         {formData.externalLinks.map((link, index) => (
-                          <div key={index} className="relative">
-                            {formData.externalLinks.length > 1 && (
-                              <button type="button" onClick={() => removeArrayItem('externalLinks', index)} className="absolute top-1/2 -translate-y-1/2 right-3 text-slate-400 hover:text-red-500 z-10">
-                                <X className="w-5 h-5" />
-                              </button>
-                            )}
-                            <input 
-                              type="url"
-                              value={link}
-                              onChange={e => handleArrayChange('externalLinks', index, e.target.value)}
-                              placeholder="https://... (ポートフォリオやGitHubなどのURL)" 
-                              className="w-full min-h-[48px] text-base bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-4 sm:px-5 py-3.5 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 pr-10"
-                            />
-                          </div>
+                          <LinkSlot
+                            key={index}
+                            kind="external"
+                            value={link}
+                            canRemove={formData.externalLinks.length > 1}
+                            onChange={(v) => handleArrayChange('externalLinks', index, v)}
+                            onRemove={() => removeArrayItem('externalLinks', index)}
+                          />
                         ))}
                       </div>
                     </div>
