@@ -272,47 +272,66 @@ export default function PostWork() {
         return;
       }
       
-      let currentIndex = index;
       const uid = user?.id || user?.uid || 'guest';
-      
+
+      // 各ファイルに保存先スロットを事前割り当て（並列処理で順序を崩さずに埋める）
+      const slotAssignments: { file: File; slot: number }[] = [];
+      let fillIndex = index;
+      for (const file of pdfFiles) {
+        if (fillIndex >= 10) break;
+        slotAssignments.push({ file, slot: fillIndex });
+        fillIndex++;
+      }
+      if (slotAssignments.length === 0) {
+        e.target.value = '';
+        return;
+      }
+
       setUploadingPdfIndex(index);
-      
+
       try {
         let uploadedCount = 0;
         let failedCount = 0;
-        for (const file of pdfFiles) {
-          if (currentIndex >= 10) break;
-          
-          try {
-            // Firebase Storage に直接アップロード（サーバー不要）
-            const res = await uploadPdf(file, uid);
-            
-            // Use functional state update to prevent race conditions when user types while uploading
-            setFormData(prev => {
-              const nextPdfs = [...prev.pdfs];
-              // Preserve the user's edits if they changed the name while this was uploading
-              const currentName = nextPdfs[currentIndex]?.name;
-              const finalName = currentName && currentName !== '' ? currentName : res.name;
-              
-              nextPdfs[currentIndex] = { name: finalName, url: res.url };
-              
-              // Add next empty slot if needed
-              if (currentIndex + 1 < 10 && currentIndex + 1 >= nextPdfs.length && uploadedCount + 1 < pdfFiles.length) {
-                nextPdfs.push({ name: '', url: '' });
-              }
-              return { ...prev, pdfs: nextPdfs };
-            });
-            
-            currentIndex++;
-            uploadedCount++;
-          } catch (err) {
-            console.error('PDF upload failed:', file.name, err);
-            failedCount++;
-            const message = err instanceof Error && err.message ? err.message : 'アップロードに失敗しました';
-            toast.error(`「${file.name}」: ${message}`);
+        // 同時アップロード数を3に制限して高速化（Firebase Storage の接続制限を考慮しつつ並列化）
+        const CONCURRENCY = 3;
+        const workerQueue = [...slotAssignments];
+        const worker = async () => {
+          while (workerQueue.length > 0) {
+            const job = workerQueue.shift() as { file: File; slot: number };
+            try {
+              // Firebase Storage に直接アップロード（サーバー不要）
+              const res = await uploadPdf(job.file, uid);
+
+              // Use functional state update to prevent race conditions when user types while uploading
+              setFormData(prev => {
+                const nextPdfs = [...prev.pdfs];
+                // Preserve the user's edits if they changed the name while this was uploading
+                const currentName = nextPdfs[job.slot]?.name;
+                const finalName = currentName && currentName !== '' ? currentName : res.name;
+
+                nextPdfs[job.slot] = { name: finalName, url: res.url };
+
+                // Add next empty slot if needed
+                if (job.slot + 1 >= nextPdfs.length && job.slot + 1 < 10) {
+                  nextPdfs.push({ name: '', url: '' });
+                }
+                return { ...prev, pdfs: nextPdfs };
+              });
+
+              uploadedCount++;
+            } catch (err) {
+              console.error('PDF upload failed:', job.file.name, err);
+              failedCount++;
+              const message = err instanceof Error && err.message ? err.message : 'アップロードに失敗しました';
+              toast.error(`「${job.file.name}」: ${message}`);
+            }
           }
-        }
-        
+        };
+        const workers = Array(Math.min(CONCURRENCY, slotAssignments.length))
+          .fill(0)
+          .map(() => worker());
+        await Promise.all(workers);
+
         if (uploadedCount > 0) {
           toast.success(uploadedCount > 1 ? `${uploadedCount}件のPDFをアップロードしました` : 'アップロードが完了しました');
         } else if (failedCount > 0) {
@@ -943,7 +962,7 @@ export default function PostWork() {
                             </div>
                             <div className="space-y-3">
                               <div>
-                                <div className="text-sm font-bold text-slate-700 mb-1">PDF表示名</div>
+                                <div className="text-sm font-bold text-slate-700 mb-1">PDF表示名（アップロード時はファイル名が自動設定）</div>
                                 <input 
                                   type="text"
                                   value={pdf.name || ''}
@@ -952,17 +971,7 @@ export default function PostWork() {
                                   className="w-full min-h-[48px] text-base bg-white border border-slate-200 text-slate-700 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
                                 />
                               </div>
-                              <div>
-                                <div className="text-sm font-bold text-slate-700 mb-1">PDFのURL (自動入力 または 直接入力)</div>
-                                <input 
-                                  type="url"
-                                  value={pdf.url || ''}
-                                  onChange={e => handlePdfChange(index, 'url', e.target.value)}
-                                  placeholder="https://... (PDFのURL)" 
-                                  className="w-full min-h-[48px] text-base bg-white border border-slate-200 text-slate-700 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
-                                />
                               </div>
-                            </div>
                           </div>
                         ))}
                       </div>
