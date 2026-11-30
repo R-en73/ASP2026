@@ -1014,17 +1014,7 @@ export default function PostWork() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5 font-medium">
-                         <span>または、画像URLを直接入力</span>
                       </div>
-                      <input 
-                        type="url"
-                        value={formData.thumbnailUrl}
-                        onChange={e => setFormData({...formData, thumbnailUrl: e.target.value})}
-                        placeholder="https://... (画像のURLを入力)" 
-                        className="w-full min-h-[48px] text-base bg-slate-50 border border-slate-200 text-slate-700 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
-                      />
-                    </div>
                     
                     <div>
                       <div className="flex items-center justify-between mb-3">
@@ -1082,7 +1072,7 @@ export default function PostWork() {
                             </div>
                             <div className="space-y-3">
                               <div>
-                                <div className="text-sm font-bold text-slate-700 mb-1">PDF表示名（アップロード時はファイル名が自動設定）</div>
+                                <div className="text-sm font-bold text-slate-700 mb-1">PDF表示名（アップロードでファイル名が自動で入ります。自由に変更できます）</div>
                                 <input 
                                   type="text"
                                   value={pdf.name || ''}
