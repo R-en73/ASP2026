@@ -19,7 +19,9 @@ const STORAGE_TIMEOUT_MS = 5000;
 const MAX_STORAGE_UPLOAD_TIMEOUT_MS = 30 * 60 * 1000;
 const EXPECTED_UPLOAD_BYTES_PER_SECOND = 512 * 1024;
 const MAX_FIRESTORE_PDF_FALLBACK_BYTES = 10 * 1024 * 1024;
-export const MAX_PDF_SIZE_BYTES = 300 * 1024 * 1024;
+// 1ファイルあたりの最大PDFサイズ（作品資料として実用的な上限に設定）
+export const MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024;
+export const MAX_PDF_SIZE_MB = Math.floor(MAX_PDF_SIZE_BYTES / (1024 * 1024));
 
 // セッション内で Storage が利用可能かどうかのキャッシュ（null = 未判定）
 let storageUsable: boolean | null = null;
@@ -151,7 +153,7 @@ export async function uploadPdf(file: File, uid: string): Promise<UploadResult> 
     throw new Error('PDFファイルが空です');
   }
   if (file.size > MAX_PDF_SIZE_BYTES) {
-    throw new Error('PDFは1ファイルあたり最大300MBまでです');
+    throw new Error(`ファイルサイズが大きすぎます。PDFは1ファイルあたり最大${MAX_PDF_SIZE_MB}MBまでです（このファイル: ${(file.size / (1024 * 1024)).toFixed(1)}MB）`);
   }
 
   const storageUrl = await tryUploadToStorage(file, 'pdfs', uid);

@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { useAuth } from '../contexts/AuthContext';
 import { saveBooth, getBoothById, getBoothByUserId, getUserOwnedBooth, deleteBooth, updateUser } from '../lib/db';
-import { uploadPdf, tryUploadToStorage, MAX_PDF_SIZE_BYTES } from '../lib/upload';
+import { uploadPdf, tryUploadToStorage, MAX_PDF_SIZE_BYTES, MAX_PDF_SIZE_MB } from '../lib/upload';
 import toast from 'react-hot-toast';
 
 export default function PostWork() {
@@ -250,13 +250,26 @@ export default function PostWork() {
         setIsUploadingImage(false);
       }
     } else if (field === 'pdfUrl' && index !== undefined) {
-      const pdfFiles = Array.from(files as Iterable<File> | ArrayLike<File>).filter((f: File) =>
+      const allPdfFiles = Array.from(files as Iterable<File> | ArrayLike<File>).filter((f: File) =>
         f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
       );
-      if (pdfFiles.length === 0) {
+      if (allPdfFiles.length === 0) {
          toast.error('PDFファイルを選択してください');
          e.target.value = '';
          return;
+      }
+
+      // サイズ超過のPDFは選択時点で弾く（事前検証）
+      const oversized = allPdfFiles.filter((f: File) => f.size > MAX_PDF_SIZE_BYTES);
+      const pdfFiles = allPdfFiles.filter((f: File) => f.size <= MAX_PDF_SIZE_BYTES);
+      if (oversized.length > 0) {
+        oversized.forEach((f: File) => {
+          toast.error(`「${f.name}」(${(f.size / (1024 * 1024)).toFixed(1)}MB)は上限${MAX_PDF_SIZE_MB}MBを超えているため読み込めません`);
+        });
+      }
+      if (pdfFiles.length === 0) {
+        e.target.value = '';
+        return;
       }
       
       let currentIndex = index;
@@ -887,7 +900,7 @@ export default function PostWork() {
                         )}
                       </div>
                       <p className="text-xs text-slate-400 font-medium -mt-1 mb-3">
-                        1ファイルあたり最大{Math.floor(MAX_PDF_SIZE_BYTES / (1024 * 1024))}MB（10MBを超える場合はFirebase Storageが必要です）
+                        1ファイルあたり最大{MAX_PDF_SIZE_MB}MBまでです（上限を超えるPDFは選択できません）
                       </p>
                       
                       <div className="space-y-4">
